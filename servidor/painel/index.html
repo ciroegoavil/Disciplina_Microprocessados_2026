@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor Térmico</title>
+<link rel="icon" href="data:,">
+<script src="/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#fff; --tx:#1c2430; --tx2:#5b6675; --bd:#e2e6ec; --azul:#1f4e79;
+    --n0:#7b8794; --n1:#2f7ad8; --n2:#1f9d55; --n3:#e8920c; --n4:#d63131;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  header{background:var(--azul);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  header h1{margin:0;font-size:19px;font-weight:650;letter-spacing:.2px}
+  header .sub{opacity:.85;font-size:13px}
+  .pill{margin-left:auto;display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.14);padding:5px 11px;border-radius:999px;font-size:13px}
+  .dot{width:9px;height:9px;border-radius:50%;background:#9aa5b1}
+  .dot.on{background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.25)}
+  .dot.off{background:#f87171}
+  main{max-width:1240px;margin:0 auto;padding:16px}
+  .grid{display:grid;gap:14px}
+  .g4{grid-template-columns:1.25fr 1fr 1fr 1fr}
+  @media (max-width:980px){.g4{grid-template-columns:1fr 1fr}}
+  @media (max-width:560px){.g4{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px}
+  .card h2{margin:0 0 8px;font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.6px;color:var(--tx2)}
+  .big{font-size:44px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
+  .big small{font-size:20px;font-weight:600;color:var(--tx2)}
+  .chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:650;color:#fff;white-space:nowrap}
+  .muted{color:var(--tx2)}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13.5px}
+  .kv b{font-weight:600}
+  .faixas{display:flex;flex-direction:column;gap:4px;font-size:13px}
+  .faixas span.c{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:7px;vertical-align:-1px}
+  .controles{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:16px 0 10px}
+  .rapidos{display:flex;flex-wrap:wrap;gap:6px}
+  button{font:inherit;cursor:pointer;border:1px solid var(--bd);background:#fff;border-radius:7px;padding:6px 11px;color:var(--tx)}
+  button:hover{border-color:#b9c2ce}
+  button.ativo{background:var(--azul);color:#fff;border-color:var(--azul)}
+  button.prim{background:var(--azul);color:#fff;border-color:var(--azul)}
+  label.inp{display:inline-flex;align-items:center;gap:6px;color:var(--tx2)}
+  input[type=datetime-local]{font:inherit;padding:5px 7px;border:1px solid var(--bd);border-radius:7px;background:#fff;color:var(--tx)}
+  .series{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--tx2)}
+  .series label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+  .grafico{position:relative;height:420px}
+  @media (max-width:560px){.grafico{height:300px}}
+  .vazio{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--tx2);font-size:15px}
+  .estat{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:12px}
+  @media (max-width:700px){.estat{grid-template-columns:repeat(2,1fr)}}
+  .estat > div{background:#f7f9fb;border:1px solid var(--bd);border-radius:8px;padding:8px 10px}
+  .estat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  .estat .r{font-size:12px;color:var(--tx2)}
+  .barra{display:flex;height:14px;border-radius:7px;overflow:hidden;margin-top:12px;background:#eef1f5}
+  .barra div{height:100%}
+  .leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--tx2);margin-top:6px}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--bd)}
+  th{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--tx2);font-weight:650}
+  td.num{font-variant-numeric:tabular-nums}
+  .rodape{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .aviso{background:#fff4e5;border:1px solid #f5c27a;color:#7a4a00;border-radius:8px;padding:8px 12px;margin-bottom:12px;display:none}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Monitor Térmico</h1>
+    <div class="sub" id="subtitulo">Monitorando: …</div>
+  </div>
+  <div class="pill"><span class="dot" id="dot"></span><span id="conexao">conectando…</span></div>
+</header>
+
+<main>
+  <div class="aviso" id="aviso"></div>
+
+  <div class="grid g4">
+    <div class="card">
+      <h2>Agora</h2>
+      <div class="big" id="agoraT">--<small> °C</small></div>
+      <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span class="chip" id="agoraNivel" style="background:var(--n0)">sem dados</span>
+        <span class="muted" id="agoraSil"></span>
+      </div>
+      <div class="muted" id="agoraIdade" style="margin-top:6px;font-size:12.5px"></div>
+    </div>
+    <div class="card">
+      <h2>O que está sendo monitorado</h2>
+      <div class="kv">
+        <span class="muted">Alvo</span><b id="infoAlvo">—</b>
+        <span class="muted">Local</span><span id="infoLocal">—</span>
+        <span class="muted">Grandeza</span><span>temperatura de superfície (sem contato)</span>
+        <span class="muted">Sensor</span><span id="infoSensor">TMP006, termopilha infravermelha</span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Dispositivo</h2>
+      <div class="kv">
+        <span class="muted">Nome</span><b id="infoDisp">—</b>
+        <span class="muted">Endereço</span><span id="infoEnd">—</span>
+        <span class="muted">Wi-Fi</span><span id="infoRssi">—</span>
+        <span class="muted">Temp. do sensor</span><span id="infoAmb">—</span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Faixas de temperatura</h2>
+      <div class="faixas" id="faixas"></div>
+    </div>
+  </div>
+
+  <div class="controles">
+    <div class="rapidos" id="rapidos">
+      <button data-s="3600">1 h</button>
+      <button data-s="21600" class="ativo">6 h</button>
+      <button data-s="86400">24 h</button>
+      <button data-s="604800">7 dias</button>
+      <button data-s="2592000">30 dias</button>
+      <button data-s="tudo">Tudo</button>
+    </div>
+    <label class="inp">De <input type="datetime-local" id="de"></label>
+    <label class="inp">até <input type="datetime-local" id="ate"></label>
+    <button class="prim" id="aplicar">Aplicar</button>
+  </div>
+
+  <div class="card">
+    <div class="rodape" style="margin:0 0 8px">
+      <div class="series">
+        <label><input type="checkbox" id="sMedia" checked> Média (5 leituras)</label>
+        <label><input type="checkbox" id="sObj"> Leitura bruta</label>
+        <label><input type="checkbox" id="sAmb"> Temperatura do sensor</label>
+        <label><input type="checkbox" id="sFaixas" checked> Faixas de nível</label>
+      </div>
+      <span class="muted" id="infoPeriodo" style="font-size:12.5px"></span>
+    </div>
+    <div class="grafico"><canvas id="graf"></canvas><div class="vazio" id="vazio">Sem leituras neste período.</div></div>
+
+    <div class="estat">
+      <div><div class="r">Mínima</div><div class="v" id="eMin">--</div></div>
+      <div><div class="r">Máxima</div><div class="v" id="eMax">--</div></div>
+      <div><div class="r">Média do período</div><div class="v" id="eMed">--</div></div>
+      <div><div class="r">Leituras</div><div class="v" id="eN">--</div></div>
+      <div><div class="r">Entradas no nível crítico</div><div class="v" id="eAl">--</div></div>
+    </div>
+    <div class="barra" id="barra"></div>
+    <div class="leg" id="legBarra"></div>
+  </div>
+
+  <div class="grid" style="grid-template-columns:1fr;margin-top:14px">
+    <div class="card">
+      <div class="rodape" style="margin:0 0 6px">
+        <h2 style="margin:0">Mudanças de nível no período</h2>
+        <button id="csv">Baixar CSV do período</button>
+      </div>
+      <table>
+        <thead><tr><th>Data e hora</th><th>Mudança</th><th>Temperatura</th></tr></thead>
+        <tbody id="eventos"><tr><td colspan="3" class="muted">—</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+  <p class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">
+    Dados guardados no notebook (SQLite). O painel atualiza sozinho quando o período termina em “agora”.
+  </p>
+</main>
+
+<script>
+const COR = {0:'#7b8794',1:'#2f7ad8',2:'#1f9d55',3:'#e8920c',4:'#d63131',9:'#7b8794'};
+const NOME = {0:'falha no sensor',1:'abaixo do recomendado',2:'estável',3:'acima do recomendado',4:'muito acima do recomendado',9:'iniciando'};
+let LIM = [18,27,30];
+let periodo = {modo:'rel', s:21600, de:null, ate:null};
+let primeiraTs = null;
+let ultimaCargaDados = 0;
+let nivelEm = [];
+let spanAtual = 3600;
+
+const fmtHora = new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'});
+const fmtDiaHora = new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const fmtDia = new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'2-digit'});
+const fmtCompleto = new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const $ = id => document.getElementById(id);
+const graus = v => (v===null||v===undefined) ? '--' : v.toFixed(1).replace('.',',') + ' °C';
+
+function paraInput(ms){ const d=new Date(ms); const p=n=>String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
+function intervaloAtual(){
+  const agora = Date.now()/1000;
+  if (periodo.modo==='rel'){
+    const de = periodo.s==='tudo' ? (primeiraTs ?? agora-3600) : agora - periodo.s;
+    return [de, agora];
+  }
+  return [periodo.de, periodo.ate];
+}
+
+// ---------- faixas de nível desenhadas atrás das linhas
+const pluginFaixas = {
+  id:'faixas',
+  beforeDatasetsDraw(ch){
+    if (!$('sFaixas').checked) return;
+    const {ctx, chartArea:a, scales:{y}} = ch;
+    const faixas = [[-100,LIM[0],COR[1]],[LIM[0],LIM[1],COR[2]],[LIM[1],LIM[2],COR[3]],[LIM[2],200,COR[4]]];
+    ctx.save();
+    for (const [lo,hi,c] of faixas){
+      const y1 = Math.max(a.top, Math.min(a.bottom, y.getPixelForValue(hi)));
+      const y0 = Math.max(a.top, Math.min(a.bottom, y.getPixelForValue(lo)));
+      if (y0-y1 < 1) continue;
+      ctx.fillStyle = c + '14'; ctx.fillRect(a.left, y1, a.right-a.left, y0-y1);
+    }
+    ctx.setLineDash([5,4]); ctx.lineWidth = 1; ctx.font = '11px system-ui,sans-serif'; ctx.textAlign='right';
+    LIM.forEach((v,i)=>{
+      const py = y.getPixelForValue(v);
+      if (py < a.top || py > a.bottom) return;
+      const c = [COR[1],COR[3],COR[4]][i];
+      ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(a.left,py); ctx.lineTo(a.right,py); ctx.stroke();
+      ctx.fillStyle = c; ctx.fillText(String(v).replace('.',',')+' °C', a.right-4, py-4);
+    });
+    ctx.restore();
+  }
+};
+
+const graf = new Chart($('graf'), {
+  type:'line',
+  data:{datasets:[
+    {label:'Média', data:[], borderColor:'#1f4e79', backgroundColor:'#1f4e79', borderWidth:2, pointRadius:0, tension:.15, spanGaps:false},
+    {label:'Leitura bruta', data:[], borderColor:'#8aa4c2', borderWidth:1, pointRadius:0, hidden:true, spanGaps:false},
+    {label:'Temperatura do sensor', data:[], borderColor:'#9a6fb0', borderWidth:1.2, borderDash:[4,3], pointRadius:0, hidden:true, spanGaps:false},
+  ]},
+  options:{
+    animation:false, maintainAspectRatio:false, parsing:false, normalized:true,
+    interaction:{mode:'nearest', axis:'x', intersect:false},
+    scales:{
+      x:{type:'linear', ticks:{maxTicksLimit:9, callback:v=>rotuloX(v)}, grid:{color:'#eef1f5'}},
+      y:{title:{display:true,text:'°C'}, grid:{color:'#eef1f5'}, ticks:{callback:v=>String(v).replace('.',',')}}
+    },
+    plugins:{
+      legend:{display:false},
+      tooltip:{callbacks:{
+        title:it=>fmtCompleto.format(new Date(it[0].parsed.x)),
+        label:it=>`${it.dataset.label}: ${graus(it.parsed.y)}`,
+        afterBody:it=>{ const n = nivelEm[it[0].dataIndex]; return n==null ? '' : 'Nível: '+NOME[n]; }
+      }}
+    }
+  },
+  plugins:[pluginFaixas]
+});
+function rotuloX(v){
+  const d = new Date(v);
+  if (spanAtual <= 86400) return fmtHora.format(d);
+  if (spanAtual <= 8*86400) return fmtDiaHora.format(d);
+  return fmtDia.format(d);
+}
+
+// ---------- status (a cada 5 s)
+async function carregarStatus(){
+  try{
+    const s = await (await fetch('/api/status')).json();
+    primeiraTs = s.primeira_ts;
+    const e = s.esp || {};
+    if (e.limites && e.limites.length===3) LIM = e.limites;
+    $('subtitulo').textContent = 'Monitorando: ' + (s.monitorando || e.alvo || '—') + (s.local ? ' · ' + s.local : '');
+    $('infoAlvo').textContent = s.monitorando || e.alvo || '—';
+    $('infoLocal').textContent = s.local || '—';
+    if (e.sensor) $('infoSensor').textContent = e.sensor.replace('(infravermelho)','· termopilha infravermelha');
+    $('infoDisp').textContent = e.disp || '—';
+    $('infoEnd').textContent = s.esp_endereco;
+    $('infoRssi').textContent = e.rssi ? `${e.rssi} dBm (${e.rssi>-60?'ótimo':e.rssi>-70?'bom':e.rssi>-80?'fraco':'muito fraco'})` : '—';
+    const on = !!e.online;
+    $('dot').className = 'dot ' + (on?'on':'off');
+    $('conexao').textContent = on ? 'ESP32 online' : 'ESP32 sem resposta';
+    const av = $('aviso');
+    if (String(s.esp_endereco).includes('COLOQUE')) { av.style.display='block'; av.textContent='Preencha o "esp_endereco" no config.json com o IP que aparece no LCD do ESP32 e reinicie o servidor.'; }
+    else if (!on) { av.style.display='block'; av.textContent='O servidor não está conseguindo falar com o ESP32 em ' + s.esp_endereco + (e.erro? ' ('+e.erro+')':'') + '. Os dados abaixo são os já guardados.'; }
+    else av.style.display='none';
+
+    const u = s.ultima;
+    if (u){
+      $('agoraT').innerHTML = (u.t_media==null?'--':u.t_media.toFixed(1).replace('.',',')) + '<small> °C</small>';
+      const ch = $('agoraNivel'); ch.textContent = NOME[u.nivel] ?? '—'; ch.style.background = COR[u.nivel] ?? COR[0];
+      $('agoraSil').textContent = u.silenciado ? '\u{1F515} buzzers silenciados' : '';
+      const idade = Math.max(0, Math.round(s.agora - u.ts));
+      $('agoraIdade').textContent = 'última leitura há ' + (idade<120 ? idade+' s' : Math.round(idade/60)+' min');
+      $('infoAmb').textContent = graus(u.t_amb);
+    }
+    desenharFaixas();
+  }catch(err){
+    $('dot').className='dot off'; $('conexao').textContent='servidor fora do ar';
+  }
+}
+function desenharFaixas(){
+  const f = (v)=>String(v).replace('.',',');
+  const L = [[1,`abaixo de ${f(LIM[0])} °C`,'abaixo do recomendado'],[2,`${f(LIM[0])} a ${f(LIM[1])} °C`,'estável'],
+             [3,`${f(LIM[1])} a ${f(LIM[2])} °C`,'acima do recomendado'],[4,`acima de ${f(LIM[2])} °C`,'muito acima (alarme)']];
+  $('faixas').innerHTML = L.map(([n,r,t])=>`<div><span class="c" style="background:${COR[n]}"></span><b>${r}</b> <span class="muted">— ${t}</span></div>`).join('');
+}
+
+// ---------- dados do período
+async function carregarDados(){
+  const [de, ate] = intervaloAtual();
+  spanAtual = ate - de;
+  if (periodo.modo==='rel'){ $('de').value = paraInput(de*1000); $('ate').value = paraInput(ate*1000); }
+  const largura = Math.min(3000, Math.max(400, Math.round(($('graf').clientWidth||900)*1.5)));
+  try{
+    const [d, ev] = await Promise.all([
+      fetch(`/api/dados?de=${de}&ate=${ate}&max=${largura}`).then(r=>r.json()),
+      fetch(`/api/eventos?de=${de}&ate=${ate}`).then(r=>r.json())
+    ]);
+    const pts = k => d.t.map((x,i)=>({x, y:d[k][i]}));
+    graf.data.datasets[0].data = pts('media');
+    graf.data.datasets[1].data = pts('obj');
+    graf.data.datasets[2].data = pts('amb');
+    nivelEm = d.nivel;
+    graf.options.scales.x.min = de*1000; graf.options.scales.x.max = ate*1000;
+    graf.update();
+    $('vazio').style.display = d.t.length ? 'none' : 'flex';
+    $('infoPeriodo').textContent = `${fmtCompleto.format(new Date(de*1000))} → ${fmtCompleto.format(new Date(ate*1000))}` + (d.agregado ? ' · pontos agrupados (médias)' : '');
+
+    const e = d.estat;
+    $('eMin').textContent = graus(e.min); $('eMax').textContent = graus(e.max); $('eMed').textContent = graus(e.media);
+    $('eN').textContent = (e.n||0).toLocaleString('pt-BR'); $('eAl').textContent = e.alertas_n4 ?? 0;
+    const ordem = ['1','2','3','4','0'];
+    $('barra').innerHTML = ordem.filter(k=>e.pct_nivel[k]).map(k=>`<div title="${NOME[k]}: ${e.pct_nivel[k]} %" style="width:${e.pct_nivel[k]}%;background:${COR[k]}"></div>`).join('');
+    $('legBarra').innerHTML = ordem.filter(k=>e.pct_nivel[k]).map(k=>`<span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${COR[k]};margin-right:5px"></span>${NOME[k]}: ${String(e.pct_nivel[k]).replace('.',',')} %</span>`).join('') || '<span>sem leituras</span>';
+
+    $('eventos').innerHTML = ev.length ? ev.map(x=>`<tr>
+        <td class="num">${fmtCompleto.format(new Date(x.ts))}</td>
+        <td><span class="chip" style="background:${COR[x.de]}">${NOME[x.de]}</span> → <span class="chip" style="background:${COR[x.para]}">${NOME[x.para]}</span></td>
+        <td class="num">${graus(x.t_media)}</td></tr>`).join('')
+      : '<tr><td colspan="3" class="muted">Nenhuma mudança de nível neste período.</td></tr>';
+    ultimaCargaDados = Date.now();
+  }catch(err){ console.error(err); }
+}
+
+// ---------- controles
+document.querySelectorAll('#rapidos button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#rapidos button').forEach(x=>x.classList.remove('ativo'));
+  b.classList.add('ativo');
+  periodo = {modo:'rel', s: b.dataset.s==='tudo' ? 'tudo' : Number(b.dataset.s)};
+  carregarDados();
+});
+$('aplicar').onclick = ()=>{
+  const de = new Date($('de').value).getTime()/1000, ate = new Date($('ate').value).getTime()/1000;
+  if (!isFinite(de) || !isFinite(ate)) { alert('Escolha a data inicial e a final.'); return; }
+  document.querySelectorAll('#rapidos button').forEach(x=>x.classList.remove('ativo'));
+  periodo = {modo:'abs', de:Math.min(de,ate), ate:Math.max(de,ate)};
+  carregarDados();
+};
+['sMedia','sObj','sAmb'].forEach((id,i)=>$(id).onchange=()=>{ graf.data.datasets[i].hidden = !$(id).checked; graf.update(); });
+$('sFaixas').onchange = ()=>graf.update();
+$('csv').onclick = ()=>{ const [de,ate]=intervaloAtual(); location.href = `/api/csv?de=${de}&ate=${ate}`; };
+
+carregarStatus().then(carregarDados);
+setInterval(carregarStatus, 5000);
+setInterval(()=>{ if (periodo.modo==='rel') carregarDados(); }, 10000);
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "esp_endereco": "COLOQUE_O_IP_DO_ESP32",
+  "porta_painel": 8080,
+  "intervalo_coleta_s": 5,
+  "monitorando": "Saída de ar do rack 1",
+  "local": "Laboratório",
+  "telegram_token": "",
+  "telegram_chat_id": "",
+  "avisar_esp_offline_s": 120
+}
